@@ -1,0 +1,156 @@
+// AOI & image stacking
+var dist = ee.FeatureCollection(shp);
+var aoi = dist.filterMetadata("DISTRICT","equals","ISLAMABAD");
+Map.centerObject(aoi);
+Map.addLayer(aoi,{},"ISLAMBAD");
+var image = ee.ImageCollection(sar)
+               .filterBounds(aoi)
+              .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))
+        .filter(ee.Filter.eq('instrumentMode', 'IW'))
+        .select('VV')
+        .filter(ee.Filter.or(ee.Filter.eq('orbitProperties_pass', 'DESCENDING'),ee.Filter.eq('orbitProperties_pass', 'ASCENDING')));
+var image_1 = image.filter(ee.Filter.date("2015-01-01","2015-01-15")).filterBounds(aoi);
+var image_2 = image.filter(ee.Filter.date("2016-01-01","2016-01-15")).filterBounds(aoi);
+print(image_1.size());
+print(image_2.size());
+var img_1 = image_1.select('VV').mosaic().clip(aoi);
+var img_2 = image_2.select('VV').mosaic().clip(aoi);
+print(img_1);
+print(img_2);
+Map.addLayer(img_1,{min:-25,max:0},"2015");
+Map.addLayer(img_2,{min:-25,max:0},"2016");
+
+// var be_filtered = ee.Image(toDB(RefinedLee(toNatural(img_1))));
+// var af_filtered = ee.Image(toDB(RefinedLee(toNatural(img_2))));
+// Map.addLayer(be_filtered,{min:-25,max:0},"Be_filtered");
+// Map.addLayer(af_filtered,{min:-25,max:0},"Af_filtered");
+
+// // var water_body = be_filtered.lt(-20).and(af_filtered.lt(20));
+// // var water_mask = water_body.updateMask(water_body.eq(1));
+// // Map.addLayer(water_mask,{palette:['Blue']},"Water Body");
+
+// var snow = be_filtered.gt(-5).and(af_filtered.lt(5));
+// var snow_mask= snow.updateMask(snow.eq(1));
+// Map.addLayer(snow_mask,{palette:['Red']},"snow Mask");
+// print("snow",snow_mask)
+// //           // area calculations
+// // print("Total Distirct Area(ha)",aoi.geometry().area().divide(10000));
+
+// // var stat_1= snow_mask.multiply(ee.Image.pixelArea()).reduceRegion({
+// //   reducer: ee.Reducer.sum(),
+// //   geometry: aoi,
+// //   scale: 10,
+// //   maxPixels: 1e9,
+// //   tileScale:16
+// // })
+// // print(stat_1);
+// // var snow_area= ee.Number(stat_1.get('sum')).round();
+// // print("snow Area (sqm)",snow_area);
+// // Calculate the total district area in hectares
+// var districtAreaHa = aoi.geometry().area().divide(10000);
+// print("Total District Area (ha)", districtAreaHa);
+
+// // Check if the snow mask is valid (it should be a binary image)
+// var snow_mask_valid = snow.and(ee.Image(0)); // Ensure it's a binary image
+// var snow_area = snow_mask_valid.multiply(ee.Image.pixelArea())
+//   .reduceRegion({
+//     reducer: ee.Reducer.sum(),
+//     geometry: aoi,
+//     scale: 1,
+//     maxPixels: 1e32,
+//     // tileScale: 16,
+//   });
+
+// // Check if the 'sum' property exists in the computed statistics
+// if (snow_area.hasOwnProperty('sum')) {
+//   // Get the snow area in square meters and round it
+//   var snowAreaSqMeters = ee.Number(snow_area.get('sum')).round();
+//   print("Snow Area (sqm)", snowAreaSqMeters);
+// } else {
+//   print("No valid snow area found in the specified region.");
+// }
+
+
+//                       // Image Filtering
+//                     // spcekle filtration//
+//       // Function to convert from d //
+// function toNatural(img) {
+//   return ee.Image(10.0).pow(img.select(0).divide(10.0));
+// }
+
+//         //Function to convert to dB //
+// function toDB(img) {
+//   return ee.Image(img).log10().multiply(10.0);
+// }
+//           //Apllying a Refined Lee Speckle filter code//
+// function RefinedLee(img) {
+//         // img must be in natural units, i.e. not in dB!//
+//       // Set up 3x3 kernels //
+//   var weights3 = ee.List.repeat(ee.List.repeat(1,3),3);
+//   var kernel3 = ee.Kernel.fixed(3,3, weights3, 1, 1, false);
+//   var mean3 = img.reduceNeighborhood(ee.Reducer.mean(), kernel3);
+//   var variance3 = img.reduceNeighborhood(ee.Reducer.variance(), kernel3);
+//         // Use a sample of the 3x3 windows inside a 7x7 windows//
+//   var sample_weights = ee.List([[0,0,0,0,0,0,0], [0,1,0,1,0,1,0],[0,0,0,0,0,0,0], [0,1,0,1,0,1,0], [0,0,0,0,0,0,0], [0,1,0,1,0,1,0],[0,0,0,0,0,0,0]]);
+//   var sample_kernel = ee.Kernel.fixed(7,7, sample_weights, 3,3, false);
+//       // Calculate mean and variance of windows//
+//   var sample_mean = mean3.neighborhoodToBands(sample_kernel); 
+//   var sample_var = variance3.neighborhoodToBands(sample_kernel);
+//       // Determine the gradients for sample window //
+//   var gradients= sample_mean.select(1).subtract(sample_mean.select(7)).abs();
+//   gradients = gradients.addBands(sample_mean.select(6).subtract(sample_mean.select(2)).abs());
+//   gradients = gradients.addBands(sample_mean.select(3).subtract(sample_mean.select(5)).abs());
+//   gradients = gradients.addBands(sample_mean.select(0).subtract(sample_mean.select(8)).abs());
+//       // Maximum gradient for Window //
+//   var max_gradient= gradients.reduce(ee.Reducer.max());
+//       //  Mask of Max gradient //
+//   var gradmask= gradients.eq(max_gradient);
+//       //  Replicate the mask: each gradient shows 2 directions //
+//   gradmask = gradmask.addBands(gradmask);
+//       // Determine the 8 directions //
+//   var directions = sample_mean.select(1).subtract(sample_mean.select(4)).gt(sample_mean.select(4).subtract(sample_mean.select(7))).multiply(1);
+//   directions  = directions.addBands(sample_mean.select(6).subtract(sample_mean.select(4)).gt(sample_mean.select(4).subtract(sample_mean.select(2))).multiply(2));
+//   directions =  directions.addBands(sample_mean.select(3).subtract(sample_mean.select(4)).gt(sample_mean.select(4).subtract(sample_mean.select(5))).multiply(3));
+//   directions = directions.addBands(sample_mean.select(0).subtract(sample_mean.select(0)).gt(sample_mean.select(4).subtract(sample_mean.select(8))).multiply(4));
+//       // Next 4: These are not() of prevoius 4 //
+//   directions = directions.addBands(directions.select(0).not().multiply(5));
+//   directions = directions.addBands(directions.select(1).not().multiply(6));
+//   directions = directions.addBands(directions.select(2).not().multiply(7));
+//   directions = directions.addBands(directions.select(3).not().multiply(8));
+//       // Mask all values which are not 1-8 //
+//   directions = directions.updateMask(gradmask);
+//       // Collapse the Image into Single band, cuz all pixell has now one value in between 1-8 //
+//   directions = directions.reduce(ee.Reducer.sum());
+//   var sample_stats = sample_var.divide(sample_mean.multiply(sample_mean));
+//       // Calcualte the Local noise variance //
+//   var sigmaV = sample_stats.toArray().arraySort().arraySlice(0,0,5).arrayReduce(ee.Reducer.mean(),[0]);
+//       // Setup 7x7 kernels for directional statistics //
+//   var rect_weights = ee.List.repeat(ee.List.repeat(0,7),3).cat(ee.List.repeat(ee.List.repeat(1,7),4));
+//   var diag_weights = ee.List([[1,0,0,0,0,0,0],[1,1,0,0,0,0,0],[1,1,1,0,0,0,0],
+//     [1,1,1,1,0,0,0],[1,1,1,1,1,0,0],[1,1,1,1,1,1,0],[1,1,1,1,1,1,1]]);
+//   var rect_kernel = ee.Kernel.fixed(7,7,rect_weights,3,3,false);
+//   var diag_kernel = ee.Kernel.fixed(7,7,diag_weights,3,3,false);
+//       // Create stacks for mean and variance using original Kernel. Mask with relevant direction // 
+//   var dir_mean = img.reduceNeighborhood(ee.Reducer.mean(),rect_kernel).updateMask(directions.eq(1));
+//   var dir_var = img.reduceNeighborhood(ee.Reducer.variance(),rect_kernel).updateMask(directions.eq(1));
+//   dir_mean = dir_mean.addBands(img.reduceNeighborhood(ee.Reducer.mean(),diag_kernel).updateMask(directions.eq(2)));
+//   dir_var = dir_var.addBands(img.reduceNeighborhood(ee.Reducer.variance(),diag_kernel).updateMask(directions.eq(2)));
+//       // Add bands for rotated Kernels
+//   for (var i=1; i<4; i++) {
+//     dir_mean = dir_mean.addBands(img.reduceNeighborhood(ee.Reducer.mean(),rect_kernel.rotate(i)).updateMask(directions.eq(2*i+1)));
+//     dir_var = dir_var.addBands(img.reduceNeighborhood(ee.Reducer.variance(),rect_kernel.rotate(i)).updateMask(directions.eq(2*i+1)));
+//     dir_mean = dir_mean.addBands(img.reduceNeighborhood(ee.Reducer.mean(),diag_kernel.rotate(i)).updateMask(directions.eq(2*i+1)));
+//     dir_var = dir_var.addBands(img.reduceNeighborhood(ee.Reducer.variance(),diag_kernel.rotate(i)).updateMask(directions.eq(2*i+1)));
+//   }
+//       //  Collapse the stack into a single band image cuz after masking each pixell have just one value in it's direction, otherwise masked it //
+//   dir_mean = dir_mean.reduce(ee.Reducer.sum());
+//   dir_var = dir_var.reduce(ee.Reducer.sum());
+//       //  Now Finally generate the filtered value //
+//   var varX = dir_var.subtract(dir_mean.multiply(dir_mean).multiply(sigmaV)).divide(sigmaV.add(1.0));
+//   var b = varX.divide(dir_var);
+//   var result = dir_mean.add(b.multiply(img.subtract(dir_mean)));
+//   return(result.arrayFlatten([['sum']]));
+// }
+
+
+ 
